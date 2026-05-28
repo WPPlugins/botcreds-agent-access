@@ -56,23 +56,38 @@ class Agent_Access_Activity_Log {
 			$object_type = rtrim( $m[1], 's' );
 		}
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-		$wpdb->insert(
-			$table,
-			array(
-				'user_id'           => (int) get_current_user_id(),
-				'source'            => $detected['source'],
-				'app_password_name' => $detected['app_password_name'],
-				'method'            => strtoupper( $request->get_method() ),
-				'route'             => substr( $route, 0, 500 ),
-				'object_type'       => $object_type,
-				'object_id'         => $object_id,
-				'user_agent'        => isset( $_SERVER['HTTP_USER_AGENT'] ) ? substr( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ), 0, 500 ) : null,
-				'ip'                => $this->get_client_ip(),
-				'created_at'        => current_time( 'mysql' ),
-			),
-			array( '%d', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s' )
+		// Always record REMOTE_ADDR as the audit IP. Forwarded headers
+		// (CF-Connecting-IP, X-Forwarded-For) are client-controlled and cannot
+		// be trusted for audit-log integrity on a site not behind a known proxy.
+		$audit_ip = isset( $_SERVER['REMOTE_ADDR'] )
+			? substr( sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ), 0, 45 )
+			: '';
+
+		// Build the row; omit object_id when null so the column stores NULL
+		// (its schema default) rather than 0, which %d would cast it to.
+		$row_data    = array(
+			'user_id'           => (int) get_current_user_id(),
+			'source'            => $detected['source'],
+			'app_password_name' => $detected['app_password_name'],
+			'method'            => strtoupper( $request->get_method() ),
+			'route'             => substr( $route, 0, 500 ),
+			'object_type'       => $object_type,
+			'user_agent'        => isset( $_SERVER['HTTP_USER_AGENT'] ) ? substr( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ), 0, 500 ) : null,
+			'ip'                => $audit_ip,
+			'created_at'        => current_time( 'mysql' ),
 		);
+		$row_formats = array( '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' );
+
+		if ( null !== $object_id ) {
+			// Splice object_id in after object_type (position 6).
+			$row_data    = array_slice( $row_data, 0, 6, true )
+				+ array( 'object_id' => (int) $object_id )
+				+ array_slice( $row_data, 6, null, true );
+			array_splice( $row_formats, 6, 0, '%d' );
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+		$wpdb->insert( $table, $row_data, $row_formats );
 
 		return $result;
 	}
@@ -99,7 +114,8 @@ class Agent_Access_Activity_Log {
 		}
 
 		// ---- WP.com MCP via User-Agent ----
-		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : '';
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 
 		/**
 		 * Filters the User-Agent substrings used to identify WP.com MCP requests.
@@ -122,14 +138,11 @@ class Agent_Access_Activity_Log {
 			}
 		}
 
-		// ---- WP.com MCP via Jetpack connection headers ----
-		// Jetpack-proxied requests carry X-Jetpack-Signature or similar headers.
-		if ( isset( $_SERVER['HTTP_X_JETPACK_SIGNATURE'] ) || isset( $_SERVER['HTTP_X_JP_SIGNATURE'] ) ) {
-			return array(
-				'source'            => self::SOURCE_WP_MCP,
-				'app_password_name' => null,
-			);
-		}
+		// NOTE: Jetpack signature headers (X-Jetpack-Signature / X-JP-Signature)
+		// are NOT used as a detection signal here. The signature is never verified
+		// before this point, so any authenticated client can set the header and
+		// have their writes attributed to the wordpress-mcp source, defeating the
+		// audit log's integrity. Use only the verified app-password name below.
 
 		// ---- Agent Access or MCP via Application Password ----
 		$app_password_uuid = rest_get_authenticated_app_password();
@@ -189,6 +202,35 @@ class Agent_Access_Activity_Log {
 	// -------------------------------------------------------------------------
 
 	/**
+	 * Build a WHERE clause and its bound values from common filter args.
+	 *
+	 * Shared by get_entries() and count_entries() so the filter contract
+	 * stays in one place and can't drift between count and fetch.
+	 *
+	 * @param array $args Filter arguments: source, user_id, method.
+	 * @return array{ 0: string[], 1: array } [ $where_clauses, $values ]
+	 */
+	private static function build_where( $args ) {
+		$where  = array( '1=1' );
+		$values = array();
+
+		if ( ! empty( $args['source'] ) ) {
+			$where[]  = 'source = %s';
+			$values[] = $args['source'];
+		}
+		if ( ! empty( $args['user_id'] ) ) {
+			$where[]  = 'user_id = %d';
+			$values[] = (int) $args['user_id'];
+		}
+		if ( ! empty( $args['method'] ) ) {
+			$where[]  = 'method = %s';
+			$values[] = strtoupper( $args['method'] );
+		}
+
+		return array( $where, $values );
+	}
+
+	/**
 	 * Get recent log entries.
 	 *
 	 * @param array $args {
@@ -214,21 +256,7 @@ class Agent_Access_Activity_Log {
 		);
 		$args = wp_parse_args( $args, $defaults );
 
-		$where  = array( '1=1' );
-		$values = array();
-
-		if ( ! empty( $args['source'] ) ) {
-			$where[]  = 'source = %s';
-			$values[] = $args['source'];
-		}
-		if ( ! empty( $args['user_id'] ) ) {
-			$where[]  = 'user_id = %d';
-			$values[] = (int) $args['user_id'];
-		}
-		if ( ! empty( $args['method'] ) ) {
-			$where[]  = 'method = %s';
-			$values[] = strtoupper( $args['method'] );
-		}
+		list( $where, $values ) = self::build_where( $args );
 
 		$values[] = (int) $args['limit'];
 		$values[] = (int) $args['offset'];
@@ -240,7 +268,7 @@ class Agent_Access_Activity_Log {
 		        ORDER BY l.created_at DESC
 		        LIMIT %d OFFSET %d";
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		return $wpdb->get_results( $wpdb->prepare( $sql, $values ) );
 	}
 
@@ -254,21 +282,7 @@ class Agent_Access_Activity_Log {
 		global $wpdb;
 		$table = $wpdb->prefix . self::TABLE_NAME;
 
-		$where  = array( '1=1' );
-		$values = array();
-
-		if ( ! empty( $args['source'] ) ) {
-			$where[]  = 'source = %s';
-			$values[] = $args['source'];
-		}
-		if ( ! empty( $args['user_id'] ) ) {
-			$where[]  = 'user_id = %d';
-			$values[] = (int) $args['user_id'];
-		}
-		if ( ! empty( $args['method'] ) ) {
-			$where[]  = 'method = %s';
-			$values[] = strtoupper( $args['method'] );
-		}
+		list( $where, $values ) = self::build_where( $args );
 
 		if ( empty( $values ) ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -277,7 +291,7 @@ class Agent_Access_Activity_Log {
 
 		$sql = "SELECT COUNT(*) FROM {$table} WHERE " . implode( ' AND ', $where );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		return (int) $wpdb->get_var( $wpdb->prepare( $sql, $values ) );
 	}
 
@@ -322,30 +336,11 @@ class Agent_Access_Activity_Log {
 	 */
 	public static function uninstall_table() {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}" . self::TABLE_NAME );
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}" . self::TABLE_NAME ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- DROP TABLE; table name is a hardcoded constant.
 	}
 
 	// -------------------------------------------------------------------------
 	// Utilities
 	// -------------------------------------------------------------------------
 
-	/**
-	 * Get the client IP, respecting common proxy headers.
-	 *
-	 * @return string
-	 */
-	private function get_client_ip() {
-		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR' ) as $key ) {
-			if ( ! empty( $_SERVER[ $key ] ) ) {
-				$ip = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
-				// X-Forwarded-For can be a comma-separated list; take the first.
-				if ( false !== strpos( $ip, ',' ) ) {
-					$ip = trim( explode( ',', $ip )[0] );
-				}
-				return substr( $ip, 0, 45 );
-			}
-		}
-		return '';
-	}
 }

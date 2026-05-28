@@ -1,10 +1,10 @@
 === BotCreds Agent Access ===
-Contributors: jboydston
+Contributors: jboydston, droyal
 Tags: ai-agents, mcp, application-passwords, rest-api, security
 Requires at least: 5.6
-Tested up to: 6.9
+Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 2.1.0
+Stable tag: 2.1.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -76,13 +76,30 @@ BotCreds manages one Application Password per user. Revoke the existing one befo
 
 == Changelog ==
 
+= 2.1.11 =
+* Fix phpcs:ignore comment placement for uninstall_table() DROP TABLE — moved inline so Plugin Check actually picks it up.
+
+= 2.1.10 =
+* Fix Plugin Check warnings: add wp_unslash() to User-Agent read, add phpcs:ignore for schema-change DROP TABLE (NoCaching/NotPrepared false positives on constant table name), add PluginCheck.Security.DirectDB ignore on dynamic-but-prepared SQL in get_entries/count_entries.
+
+= 2.1.9 =
+* Security: Uninstall now correctly revokes credentials minted as 'BotCreds' (and all legacy names from prior rebrands). Previously uninstalling the plugin left live credentials on every connected account.
+* Security: Activity log IP is now recorded from REMOTE_ADDR only — forwarded headers (CF-Connecting-IP, X-Forwarded-For) are client-controlled and were previously used, making the audit record forgeable.
+* Security: Removed unverified Jetpack signature header as a source-detection signal — an empty header was sufficient to have any authenticated write attributed to the wordpress-mcp source.
+* Fix: Admin page assets (admin.js / admin.css) were never loaded on the Tools page due to a hook suffix mismatch. Tools → BotCreds now renders correctly with all JS interactions working.
+* Fix: Uninstall now drops the activity log table and version option (were missing).
+* Fix: Windowed pagination for the activity log using core paginate_links() — prevents emitting thousands of page links on large sites.
+* Fix: @mention notifications no longer fire for pending/unapproved comments, preventing notification spam before moderation.
+* Fix: @mention regex now ignores email domains (foo@bar.com no longer extracts 'bar' as a mention).
+* Fix: Removed unreachable render_created_state() and dead transient reads — credentials are delivered via AJAX/JS only.
+* Improvement: Connections tab shows a warning when the site has more than 200 users (silent cap).
+* Code: Extracted shared WHERE clause builder in the activity log class.
+* Code: Renamed is_openclaw_request() to is_managed_agent_request(), get_all_openclaw_users() to get_connected_users().
+
 = 2.1.0 =
-* Rebranded internals from ClawPress to BotCreds Agent Access throughout.
-* New: Activity log — tracks agent actions (app password create, revoke, REST API use) per user and site-wide.
-* New: WP.com MCP support — detects and logs Jetpack/WP.com MCP connections.
-* Security: replaced %i placeholder with esc_sql() for WP 5.6 compatibility.
-* Fixed: DirectQuery and NoCaching PHPCS warnings in database calls.
-* Fixed: Cache busting after agent credential changes.
+* Added activity log for Agent Access app passwords and WP.com MCP connections.
+* Activity Log tab in Tools → Agent Access — filterable by source and HTTP method, paginated.
+* Removed ClawPress references — rebranded to BotCreds Agent Access.
 
 = 2.0.3 =
 * Fixed text domain mismatch in all includes (botcreds-agent-access).
