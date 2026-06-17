@@ -1,10 +1,10 @@
 === BotCreds Agent Access ===
 Contributors: jboydston, droyal
 Tags: ai-agents, mcp, application-passwords, rest-api, security
-Requires at least: 5.6
+Requires at least: 5.7
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 2.1.20
+Stable tag: 2.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,6 +75,28 @@ BotCreds manages one Application Password per user. Revoke the existing one befo
 3. The "Connected" state showing status and revoke option.
 
 == Changelog ==
+
+= 2.3.2 =
+* Fix: content policy now hooks all public REST-enabled CPTs, not just core post/attachment — custom post types like newspack_nl_cpt were completely ungoverned
+
+= 2.3.1 =
+* Fix: content policy now blocks publish on status-promotion updates, not just on create
+* Fix: content_policy POST key mismatch between JS and PHP in admin update handler
+
+= 2.3.0 =
+* Scope redesign: replace single dropdown with per-CPT checklist. Automatically discovers all REST-enabled post types on the site. Legacy scope keys migrated automatically.
+
+= 2.2.6 =
+* Add scope, content policy, and rate-limit editing for already-connected agents in admin profile view
+
+= 2.2.5 =
+* Fix: deactivation no longer removes the Agent role — role and data are preserved across deactivate/reactivate and upgrades; role removal now happens only on full uninstall
+
+= 2.2.4 =
+* Fix fatal error on WordPress < 5.8: missing function_exists guard for rest_get_authenticated_app_password() in scope class
+
+= 2.2.3 =
+* Add read-only scope template for agents that should never write
 
 = 2.1.20 =
 * New: Built-in **Agent** WordPress role. Create dedicated AI agent user accounts and assign them the Agent role — they appear with a clear Agent badge in the Connections dashboard. Default capabilities: publish posts/pages, upload media, manage categories. No access to site settings or user management. Capabilities can be further tuned with any role-management plugin.

@@ -3,13 +3,13 @@
  * Plugin Name: BotCreds Agent Access
  * Plugin URI:  https://botcreds.com/
  * Description: Scoped, per-agent application passwords for AI agents, MCP clients, and automation tools.
- * Version:     2.1.20
+ * Version:     2.3.2
  * Author:      Joe Boydston
  * Author URI:  https://botcreds.com
  * License:     GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: botcreds-agent-access
- * Requires at least: 5.6
+ * Requires at least: 5.7
  * Requires PHP: 7.4
  */
 
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'AGENT_ACCESS_VERSION', '2.1.20' );
+define( 'AGENT_ACCESS_VERSION', '2.3.2' );
 define( 'AGENT_ACCESS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AGENT_ACCESS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'AGENT_ACCESS_APP_PASSWORD_NAME', 'BotCreds' );
@@ -28,6 +28,12 @@ require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-admin.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-tracker.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-mentions.php';
 require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-activity-log.php';
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-pro-auth.php';
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-scope.php';
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-rate-limiter.php';
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-approval-queue.php';
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-rollback.php';
+require_once AGENT_ACCESS_PLUGIN_DIR . 'includes/class-agent-access-content-policy.php';
 
 /**
  * Initialize the plugin.
@@ -43,7 +49,15 @@ function agent_access_init() {
 	$mentions->init();
 	$activity_log->init();
 
+	Agent_Access_Scope::init();
+	Agent_Access_Rate_Limiter::init();
+	Agent_Access_Approval_Queue::init();
+	Agent_Access_Rollback::init();
+	Agent_Access_Content_Policy::init();
 
+	if ( Agent_Access_Pro_Auth::is_enabled() ) {
+		Agent_Access_Pro_Auth::init();
+	}
 }
 add_action( 'plugins_loaded', 'agent_access_init' );
 
@@ -132,6 +146,12 @@ function agent_access_plugins_api( $res, $action, $args ) {
 			'<p>BotCreds manages one Application Password per user. Revoke the existing one before creating a new connection, or create additional passwords directly in your WordPress profile.</p>',
 
 		'changelog' =>
+			'<h4>2.2.2</h4>' .
+		'<ul><li>Fix: Credential settings (Scope, Rate limit, Content policy) now render as a proper form table on profile pages — one setting per row, no cramped inline layout.</li></ul>' .
+
+		'<h4>2.2.1</h4>' .
+			'<ul><li>New: Users → Add Agent page in wp-admin. Create a dedicated agent user account in one step — Agent role pre-selected, no role picker clutter. After creation, you land directly on the new agent\'s profile page to connect their BotCreds credential.</li></ul>' .
+
 			'<h4>2.1.20</h4>' .
 			'<ul><li>New: Built-in <strong>Agent</strong> WordPress role. Create dedicated AI agent user accounts and assign them the Agent role — they appear with a clear Agent badge in the Connections dashboard. Default capabilities: publish posts/pages, upload media, manage categories. No access to site settings or user management. Capabilities can be further tuned with any role-management plugin.</li></ul>' .
 
@@ -195,19 +215,19 @@ function agent_access_activate() {
 
 	require_once plugin_dir_path( __FILE__ ) . 'includes/class-agent-access-role.php';
 	Agent_Access_Role::register();
+
+	require_once plugin_dir_path( __FILE__ ) . 'includes/class-agent-access-pro-auth.php';
+	Agent_Access_Pro_Auth::install_table();
+
+	require_once plugin_dir_path( __FILE__ ) . 'includes/class-agent-access-rollback.php';
+	Agent_Access_Rollback::install_table();
 }
 register_activation_hook( __FILE__, 'agent_access_activate' );
 
-/**
- * Remove the Agent role on plugin deactivation.
- *
- * Note: existing users assigned the Agent role will become roleless.
- * Reassign or delete agent accounts before deactivating if needed.
- */
-function agent_access_deactivate() {
-	Agent_Access_Role::remove();
-}
-register_deactivation_hook( __FILE__, 'agent_access_deactivate' );
+// Deactivation intentionally preserves all data and the Agent role so that
+// upgrades and reactivations restore cleanly. Role removal only happens on
+// full uninstall (uninstall.php).
+register_deactivation_hook( __FILE__, '__return_null' );
 
 /**
  * Defensive role re-registration on every load.
