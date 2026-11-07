@@ -2,9 +2,9 @@
 Contributors: jboydston, droyal
 Tags: ai-agents, mcp, application-passwords, rest-api, security
 Requires at least: 5.7
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.3.2
+Stable tag: 2.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,6 +68,16 @@ The plain-text password is shown once when created. WordPress stores only a hash
 
 BotCreds manages one Application Password per user. Revoke the existing one before creating a new connection, or create additional passwords directly in your WordPress profile.
 
+= What does Yoast SEO only permit? =
+
+A separate signed-in administrator can assign this scope to an agent credential. With Yoast SEO active, the agent may edit SEO titles, descriptions, focus keyphrases and social titles/descriptions on existing content across all authors. It cannot update post content, headlines, publication status, taxonomies or other settings.
+
+Clients must use `GET`, `POST`, `PUT` or `PATCH` on `/wp-json/agent-access/v1/yoast-seo/{id}`. Writes accept a JSON object containing supported Yoast fields, for example `{"opengraph-title":"Social title"}`. The regular post-update endpoint remains blocked. This does not grant general WordPress editing capabilities. Existing prerelease SEO credentials require an administrator to save the scope again; Application Password regeneration is not required.
+
+= Does allowing plugin integrations give agents Administrator access? =
+
+No. Integration scopes permit routes, not WordPress capabilities. The account's existing permissions still apply. The separate Site management control grants settings and appearance capabilities to an Agent account only when an authorized administrator enables it; it does not grant user management or plugin/theme installation.
+
 == Screenshots ==
 
 1. The "Not Connected" state with the one-click connect button.
@@ -75,6 +85,24 @@ BotCreds manages one Application Password per user. Revoke the existing one befo
 3. The "Connected" state showing status and revoke option.
 
 == Changelog ==
+
+= 2.4.0 =
+* Add an administrator-assigned Yoast SEO-only credential scope for existing content across all authors. The dedicated metadata endpoint blocks content edits, publishing, creation, deletion and unrelated writes.
+* Add friendly plugin-integration scopes, an allow-all integrations option, and advanced custom REST route prefixes without widening core content access.
+* Add explicit per-Agent site-management access for settings, appearance and menus, with administrator-only assignment and reversible, site-specific grants.
+* Resolve authorization from the verified BotCreds credential before client-controlled MCP attribution, preserving scope, rate-limit and content-policy enforcement.
+* Harden credential-management authorization and report effective capabilities in authorized REST user responses.
+* Improve settings layout, accessible contextual help, scope summaries and persistent save/unsaved/error feedback.
+* Remove lobster icons and stop displaying unused WordPress account passwords when creating agents.
+* Preserve restrictive prerelease SEO grants until an administrator explicitly re-saves the SEO-only selection.
+
+= 2.3.4 =
+* Scope UI: Agent Memory integration detection uses class_exists() instead of is_plugin_active() — works regardless of plugin folder name
+
+= 2.3.3 =
+* Scope: literal REST route patterns (starting with /) now pass through as valid allowed routes, enabling custom namespace support (e.g. /botcreds-memory/v1/mcp)
+* Scope UI: Agent Memory integration checkbox (auto-detected when BotCreds Agent Memory is active)
+* Scope: collect_scope_from_post() preserves literal route patterns instead of stripping slashes via sanitize_key()
 
 = 2.3.2 =
 * Fix: content policy now hooks all public REST-enabled CPTs, not just core post/attachment — custom post types like newspack_nl_cpt were completely ungoverned
@@ -171,3 +199,7 @@ BotCreds manages one Application Password per user. Revoke the existing one befo
 * Copy-to-clipboard support for credentials.
 
 
+== Upgrade Notice ==
+
+= 2.4.0 =
+Adds SEO-only access, integration scopes and site-management controls. Fixes header-dependent credential scope enforcement. Prerelease SEO users: an administrator must re-save the SEO-only scope; existing passwords remain valid.

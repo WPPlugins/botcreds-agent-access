@@ -79,7 +79,6 @@ class Agent_Access_Admin {
 		?>
 		<div class="wrap">
 			<h1>
-				<span>&#129438;</span>
 				<?php esc_html_e( 'Add Agent', 'botcreds-agent-access' ); ?>
 			</h1>
 			<p class="description">
@@ -97,7 +96,6 @@ class Agent_Access_Admin {
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="max-width:520px;margin-top:1.5em;">
 				<?php wp_nonce_field( 'agent_access_add_agent_nonce', 'agent_access_add_agent_nonce' ); ?>
 				<input type="hidden" name="action" value="agent_access_add_agent">
-				<input type="hidden" name="agent_password" id="agent_password_hidden">
 
 				<table class="form-table" role="presentation">
 					<tr>
@@ -143,21 +141,6 @@ class Agent_Access_Admin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row">
-							<label for="agent_password_display"><?php esc_html_e( 'Password', 'botcreds-agent-access' ); ?></label>
-						</th>
-						<td>
-							<input type="text"
-								id="agent_password_display"
-								class="regular-text"
-								readonly
-								autocomplete="new-password"
-								style="font-family:monospace;">
-							<a href="#" id="agent_password_regenerate" style="margin-left:0.5em;"><?php esc_html_e( 'Regenerate', 'botcreds-agent-access' ); ?></a>
-							<p class="description"><?php esc_html_e( 'Auto-generated password. Copy it now — it will not be shown again.', 'botcreds-agent-access' ); ?></p>
-						</td>
-					</tr>
-					<tr>
 						<th scope="row"><?php esc_html_e( 'Role', 'botcreds-agent-access' ); ?></th>
 						<td>
 							<span class="agent-access-badge agent-access-badge--agent"><?php esc_html_e( 'Agent', 'botcreds-agent-access' ); ?></span>
@@ -174,31 +157,6 @@ class Agent_Access_Admin {
 			</form>
 		</div>
 
-		<script>
-		( function() {
-			function generatePassword( length ) {
-				var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%^&*';
-				var pass  = '';
-				for ( var i = 0; i < length; i++ ) {
-					pass += chars.charAt( Math.floor( Math.random() * chars.length ) );
-				}
-				return pass;
-			}
-
-			function syncPassword() {
-				var pass = generatePassword( 24 );
-				document.getElementById( 'agent_password_display' ).value = pass;
-				document.getElementById( 'agent_password_hidden' ).value  = pass;
-			}
-
-			syncPassword();
-
-			document.getElementById( 'agent_password_regenerate' ).addEventListener( 'click', function( e ) {
-				e.preventDefault();
-				syncPassword();
-			} );
-		} )();
-		</script>
 		<?php
 	}
 
@@ -218,9 +176,6 @@ class Agent_Access_Admin {
 		$username     = isset( $_POST['agent_username'] )     ? sanitize_user( wp_unslash( $_POST['agent_username'] ) )          : '';
 		$email        = isset( $_POST['agent_email'] )        ? sanitize_email( wp_unslash( $_POST['agent_email'] ) )             : '';
 		$display_name = isset( $_POST['agent_display_name'] ) ? sanitize_text_field( wp_unslash( $_POST['agent_display_name'] ) ) : '';
-		$password     = isset( $_POST['agent_password'] ) && ! empty( $_POST['agent_password'] )
-			? wp_unslash( $_POST['agent_password'] )
-			: wp_generate_password( 24 );
 
 		$errs = array();
 
@@ -246,7 +201,8 @@ class Agent_Access_Admin {
 			exit;
 		}
 
-		$new_user_id = wp_create_user( $username, $password, $email );
+		// Agents connect via BotCreds; the account password is not displayed or accepted from the form.
+		$new_user_id = wp_create_user( $username, wp_generate_password( 24 ), $email );
 
 		if ( is_wp_error( $new_user_id ) ) {
 			set_transient( $error_key, array( $new_user_id->get_error_message() ), 60 );
@@ -339,7 +295,32 @@ class Agent_Access_Admin {
 			'revoking_text'       => __( 'Revoking…', 'botcreds-agent-access' ),
 			'copied_text'         => __( 'Copied!', 'botcreds-agent-access' ),
 			'copy_text'           => __( 'Copy', 'botcreds-agent-access' ),
+			'ui_text'             => self::get_ui_text(),
 		) );
+	}
+
+	/** Localized presentation text shared by the settings renderer and script. */
+	private static function get_ui_text() {
+		return array(
+			'seo_only' => __( 'Yoast SEO only — all authors; no content edits or publishing.', 'botcreds-agent-access' ),
+			'read_only' => __( 'Read only — writes disabled.', 'botcreds-agent-access' ),
+			'full' => __( 'Full write access — within this user’s permissions.', 'botcreds-agent-access' ),
+			'selected' => __( 'Selected access — writes limited to the selections below.', 'botcreds-agent-access' ),
+			'empty' => __( 'No selections — writes disabled.', 'botcreds-agent-access' ),
+			'integrations_disabled' => __( 'Integration writes disabled.', 'botcreds-agent-access' ),
+			'integrations_full' => __( 'All detected integrations allowed by full access.', 'botcreds-agent-access' ),
+			'integrations_all' => __( 'All detected integrations allowed.', 'botcreds-agent-access' ),
+			/* translators: 1: selected integration count, 2: available integration count. */
+			'integrations_selected' => __( '%1$d of %2$d selected', 'botcreds-agent-access' ),
+			'unsaved' => __( 'Unsaved changes', 'botcreds-agent-access' ),
+			'saving' => __( 'Saving…', 'botcreds-agent-access' ),
+			'saved' => __( 'Settings saved.', 'botcreds-agent-access' ),
+			'unsaved_remaining' => __( 'Unsaved changes remain.', 'botcreds-agent-access' ),
+			'unexpected_response' => __( 'Unexpected response. Settings were not confirmed saved.', 'botcreds-agent-access' ),
+			'error_saving' => __( 'Error saving settings.', 'botcreds-agent-access' ),
+			'network_error' => __( 'Network error. Please try again.', 'botcreds-agent-access' ),
+			'save_settings' => __( 'Save settings', 'botcreds-agent-access' ),
+		);
 	}
 
 	/**
@@ -352,6 +333,16 @@ class Agent_Access_Admin {
 
 		check_ajax_referer( 'agent_access_create', 'nonce' );
 
+		// Self-service connections cannot promote their account.
+		if ( isset( $_POST['site_management'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- AJAX nonce verified above.
+			wp_send_json_error( __( 'Site-management access must be set by another administrator.', 'botcreds-agent-access' ) );
+		}
+
+		$scope = self::collect_scope_from_post();
+		if ( is_wp_error( $scope ) ) {
+			wp_send_json_error( $scope->get_error_message() );
+		}
+
 		$result = $this->api->create_password();
 
 		if ( is_wp_error( $result ) ) {
@@ -359,7 +350,6 @@ class Agent_Access_Admin {
 		}
 
 		// Save scope and rate-limit tier for this credential.
-		$scope = self::collect_scope_from_post();
 		$tier  = isset( $_POST['rate_limit'] ) ? sanitize_key( $_POST['rate_limit'] ) : Agent_Access_Rate_Limiter::DEFAULT_TIER; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		Agent_Access_Scope::save( get_current_user_id(), $result['uuid'], $scope );
 		Agent_Access_Rate_Limiter::save( get_current_user_id(), $result['uuid'], $tier );
@@ -414,6 +404,20 @@ class Agent_Access_Admin {
 			wp_send_json_error( __( 'Invalid user.', 'botcreds-agent-access' ) );
 		}
 
+		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+			wp_send_json_error( __( 'You do not have permission to manage credentials for this user.', 'botcreds-agent-access' ) );
+		}
+
+		$site_management = Agent_Access_Site_Management::requested_grant( $user_id );
+		if ( is_wp_error( $site_management ) ) {
+			wp_send_json_error( $site_management->get_error_message() );
+		}
+
+		$scope = self::collect_scope_from_post( $user_id );
+		if ( is_wp_error( $scope ) ) {
+			wp_send_json_error( $scope->get_error_message() );
+		}
+
 		$result = $this->api->create_password( $user_id );
 
 		if ( is_wp_error( $result ) ) {
@@ -421,7 +425,6 @@ class Agent_Access_Admin {
 		}
 
 		// Save scope and rate-limit tier for this credential.
-		$scope = self::collect_scope_from_post();
 		$tier  = isset( $_POST['rate_limit'] ) ? sanitize_key( $_POST['rate_limit'] ) : Agent_Access_Rate_Limiter::DEFAULT_TIER; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		Agent_Access_Scope::save( $user_id, $result['uuid'], $scope );
 		Agent_Access_Rate_Limiter::save( $user_id, $result['uuid'], $tier );
@@ -430,6 +433,8 @@ class Agent_Access_Admin {
 		}
 		$policy = isset( $_POST['content_policy'] ) ? sanitize_key( $_POST['content_policy'] ) : Agent_Access_Content_Policy::DEFAULT_POLICY; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 		Agent_Access_Content_Policy::save( $user_id, $result['uuid'], $policy );
+
+		Agent_Access_Site_Management::save( $user_id, $site_management );
 
 		$connection_info = $this->api->get_connection_info( $result['password'], $user_id );
 
@@ -456,6 +461,10 @@ class Agent_Access_Admin {
 		$user_id = isset( $_POST['user_id'] ) ? (int) $_POST['user_id'] : 0;
 		if ( ! $user_id || ! get_userdata( $user_id ) ) {
 			wp_send_json_error( __( 'Invalid user.', 'botcreds-agent-access' ) );
+		}
+
+		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+			wp_send_json_error( __( 'You do not have permission to manage credentials for this user.', 'botcreds-agent-access' ) );
 		}
 
 		$result = $this->api->revoke_password( $user_id );
@@ -494,8 +503,20 @@ class Agent_Access_Admin {
 			wp_send_json_error( __( 'No active agent connection found for this user.', 'botcreds-agent-access' ) );
 		}
 
+		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+			wp_send_json_error( __( 'You do not have permission to manage credentials for this user.', 'botcreds-agent-access' ) );
+		}
+
+		$site_management = Agent_Access_Site_Management::requested_grant( $user_id );
+		if ( is_wp_error( $site_management ) ) {
+			wp_send_json_error( $site_management->get_error_message() );
+		}
+
 		$uuid       = $existing['uuid'];
-		$scope      = self::collect_scope_from_post();
+		$scope      = self::collect_scope_from_post( $user_id );
+		if ( is_wp_error( $scope ) ) {
+			wp_send_json_error( $scope->get_error_message() );
+		}
 		$policy     = isset( $_POST['content_policy'] ) ? sanitize_key( $_POST['content_policy'] ) : Agent_Access_Content_Policy::DEFAULT_POLICY;
 		$rate_limit = isset( $_POST['rate_limit'] ) ? sanitize_key( $_POST['rate_limit'] ) : Agent_Access_Rate_Limiter::DEFAULT_TIER;
 
@@ -503,42 +524,212 @@ class Agent_Access_Admin {
 		Agent_Access_Content_Policy::save( $user_id, $uuid, $policy );
 		Agent_Access_Rate_Limiter::save( $user_id, $uuid, $rate_limit );
 
+		Agent_Access_Site_Management::save( $user_id, $site_management );
+
 		wp_send_json_success( __( 'Settings saved.', 'botcreds-agent-access' ) );
 	}
 
 	/**
+	 * Accessible contextual help, operable by mouse, keyboard and touch.
+	 *
+	 * @param string $label Help topic.
+	 * @param string $text Plain-text explanation.
+	 */
+	private function render_help_tooltip( $label, $text ) {
+		$id = wp_unique_id( 'agent-access-help-' );
+		?>
+		<span class="agent-access-help">
+			<button type="button" class="agent-access-help-toggle" aria-expanded="false" aria-controls="<?php echo esc_attr( $id ); ?>" aria-describedby="<?php echo esc_attr( $id ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: contextual help topic. */ __( 'Help: %s', 'botcreds-agent-access' ), $label ) ); ?>">
+				<span class="dashicons dashicons-editor-help" aria-hidden="true"></span>
+			</button>
+			<span id="<?php echo esc_attr( $id ); ?>" class="agent-access-help-content" role="tooltip" hidden><?php echo esc_html( $text ); ?></span>
+		</span>
+		<?php
+	}
+
+	/**
+	 * Render the administrator-only, per-account site-management switch.
+	 *
+	 * @param int $user_id Dedicated agent account.
+	 */
+	private function render_site_management_control( $user_id ) {
+		if ( ! Agent_Access_Site_Management::can_manage( $user_id ) ) {
+			return;
+		}
+		?>
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Site management', 'botcreds-agent-access' ); ?></th>
+			<td>
+				<div class="agent-access-control-row">
+				<label>
+					<input type="checkbox" class="agent-access-site-management" value="1" <?php checked( Agent_Access_Site_Management::is_enabled( $user_id ) ); ?>>
+					<?php esc_html_e( 'Manage site settings, appearance, and menus.', 'botcreds-agent-access' ); ?>
+				</label>
+				<?php $this->render_help_tooltip( __( 'Site management', 'botcreds-agent-access' ), __( 'Applies to every session and credential for this Agent account on this site. Grants manage_options and edit_theme_options, not user management or plugin/theme installation. Endpoint scopes still apply. Turning this off removes only the grant from this plugin; permissions from other sources are preserved.', 'botcreds-agent-access' ) ); ?>
+				</div>
+				<p class="agent-access-brief"><?php esc_html_e( 'Applies to every session and credential for this agent account.', 'botcreds-agent-access' ); ?></p>
+			</td>
+		</tr>
+		<?php
+	}
+
+	/**
+	 * Shared scope controls for self-service creation, admin creation and updates.
+	 *
+	 * @param array $scope Existing grants or creation defaults.
+	 */
+	private function render_scope_controls( array $scope, $user_id = 0 ) {
+		$read_only    = in_array( '__read_only__', $scope, true );
+		$seo_only = Agent_Access_Yoast_SEO::has_scope( $scope );
+		$full         = in_array( '*', $scope, true );
+		$all_custom   = in_array( Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS, $scope, true );
+		$integrations = Agent_Access_Scope::get_custom_integrations();
+		$known_routes = array_column( $integrations, 'slug' );
+		$extra_routes = array_filter( $scope, static function ( $slug ) use ( $known_routes ) {
+			return is_string( $slug ) && isset( $slug[0] ) && '/' === $slug[0] && ! in_array( $slug, $known_routes, true );
+		} );
+		$types = Agent_Access_Scope::get_available_post_types();
+		$known_types = array_column( $types, 'slug' );
+		$routes_id = wp_unique_id( 'agent-access-custom-routes-' );
+		// Preserve grants for post types whose plugins are temporarily inactive.
+		foreach ( $scope as $slug ) {
+			if ( is_string( $slug ) && '' !== $slug && '/' !== $slug[0] && ! in_array( $slug, array( '*', '__read_only__', Agent_Access_Yoast_SEO::SCOPE, Agent_Access_Yoast_SEO::LEGACY_SCOPE, Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS ), true ) && ! in_array( $slug, $known_types, true ) ) {
+				$types[] = array( 'slug' => $slug, 'label' => $slug );
+			}
+		}
+		?>
+		<div class="agent-access-scope-heading">
+			<span><?php esc_html_e( 'Write access', 'botcreds-agent-access' ); ?></span>
+			<?php $this->render_help_tooltip( __( 'Write access', 'botcreds-agent-access' ), __( 'Scope limits writes, not reads. Read only blocks every write; full access allows writes wherever the account has permission. Otherwise, writes are limited to the selections below. No selection means no writes. Integration grants include every write method, including DELETE, where permitted.', 'botcreds-agent-access' ) ); ?>
+		</div>
+		<div class="agent-access-mode-options">
+		<label style="display:block;margin-bottom:6px;font-weight:600;">
+			<input type="checkbox" name="scope_read_only" class="agent-access-scope-read-only" value="1" <?php checked( $read_only ); ?>>
+			<?php esc_html_e( 'Read only (no writes)', 'botcreds-agent-access' ); ?>
+		</label>
+		<label style="display:block;margin-bottom:6px;">
+			<input type="checkbox" name="scope_full" class="agent-access-scope-full" value="1" <?php checked( $full ); ?> <?php disabled( $read_only || $seo_only ); ?>>
+			<?php esc_html_e( 'Full write access', 'botcreds-agent-access' ); ?>
+		</label>
+		</div>
+		<?php if ( Agent_Access_Yoast_SEO::can_assign( $user_id ) ) : ?>
+		<div class="agent-access-control-row">
+		<label><input type="checkbox" name="scope_seo_only" class="agent-access-scope-seo-only" value="1" <?php checked( $seo_only ); ?> <?php disabled( $read_only ); ?>> <?php esc_html_e( 'Yoast SEO only', 'botcreds-agent-access' ); ?></label>
+		<?php $this->render_help_tooltip( __( 'Yoast SEO only', 'botcreds-agent-access' ), __( 'Requires active Yoast SEO. Allows SEO title, description, focus keyphrase and social titles/descriptions through /agent-access/v1/yoast-seo/{id}. Existing content across all authors; only a human administrator can assign this scope. Blocks all other writes, including content, publishing and plugin integrations. Overrides full and selected write access. Reads are unchanged.', 'botcreds-agent-access' ) ); ?>
+		</div>
+		<?php elseif ( $seo_only ) : ?>
+		<p><?php esc_html_e( 'Yoast SEO only — managed by an administrator.', 'botcreds-agent-access' ); ?></p>
+		<?php endif; ?>
+		<?php if ( in_array( Agent_Access_Yoast_SEO::LEGACY_SCOPE, $scope, true ) ) : ?>
+		<p class="description"><?php esc_html_e( 'Earlier SEO grant: an administrator must save this selection again to enable access across all authors.', 'botcreds-agent-access' ); ?></p>
+		<?php endif; ?>
+		<p class="agent-access-scope-summary" aria-live="polite"><?php echo esc_html( $read_only ? __( 'Read only — writes disabled.', 'botcreds-agent-access' ) : ( $seo_only ? __( 'Yoast SEO only — all authors; no content edits or publishing.', 'botcreds-agent-access' ) : ( $full ? __( 'Full write access — within this user’s permissions.', 'botcreds-agent-access' ) : __( 'Selected access — writes limited to the selections below.', 'botcreds-agent-access' ) ) ) ); ?></p>
+		<fieldset class="agent-access-scoped-options">
+			<legend class="agent-access-scope-heading"><?php esc_html_e( 'WordPress content', 'botcreds-agent-access' ); ?></legend>
+			<?php foreach ( $types as $type ) : ?>
+				<label style="display:block;margin-bottom:3px;">
+					<input type="checkbox" name="scope_types[]" class="agent-access-scope-type" value="<?php echo esc_attr( $type['slug'] ); ?>" <?php checked( in_array( $type['slug'], $scope, true ) ); ?> <?php disabled( $read_only || $seo_only || $full ); ?>>
+					<?php echo esc_html( $type['label'] ); ?>
+				</label>
+			<?php endforeach; ?>
+			<hr style="margin:10px 0;">
+			<p style="font-weight:600;margin:6px 0;"><?php esc_html_e( 'Plugin integrations', 'botcreds-agent-access' ); ?></p>
+			<div class="agent-access-control-row">
+			<label>
+				<input type="checkbox" name="scope_all_custom" class="agent-access-scope-all-custom" value="1" <?php checked( $all_custom ); ?> <?php disabled( $read_only || $seo_only || $full ); ?>>
+				<?php esc_html_e( 'Allow all plugin integrations', 'botcreds-agent-access' ); ?>
+			</label>
+			<?php $this->render_help_tooltip( __( 'Plugin integration access', 'botcreds-agent-access' ), __( 'Allows writes to current and future plugin REST namespaces, including DELETE when permitted. Does not expand WordPress content access. The user\'s WordPress permissions still apply.', 'botcreds-agent-access' ) ); ?>
+			</div>
+			<p class="agent-access-brief"><?php esc_html_e( 'Includes integrations added in the future.', 'botcreds-agent-access' ); ?></p>
+			<fieldset class="agent-access-custom-options">
+				<legend class="screen-reader-text"><?php esc_html_e( 'Specific integrations', 'botcreds-agent-access' ); ?></legend>
+				<p class="agent-access-integration-count" aria-live="polite"><?php printf( /* translators: 1: selected integration count, 2: available integration count. */ esc_html__( '%1$d of %2$d selected', 'botcreds-agent-access' ), count( array_intersect( $known_routes, $scope ) ), count( $integrations ) ); ?></p>
+				<div class="agent-access-integration-list" role="group" aria-label="<?php esc_attr_e( 'Available plugin integrations', 'botcreds-agent-access' ); ?>">
+				<?php foreach ( $integrations as $integration ) : ?>
+					<label style="display:block;margin:6px 0;">
+						<input type="checkbox" name="scope_types[]" class="agent-access-scope-type" value="<?php echo esc_attr( $integration['slug'] ); ?>" <?php checked( in_array( $integration['slug'], $scope, true ) ); ?> <?php disabled( $read_only || $seo_only || $full || $all_custom ); ?>>
+						<?php echo esc_html( $integration['label'] ); ?>
+						<small class="agent-access-route-hint"><?php echo esc_html( $integration['slug'] ); ?></small>
+					</label>
+				<?php endforeach; ?>
+				<?php if ( empty( $integrations ) ) : ?>
+					<p class="description"><?php esc_html_e( 'No custom REST integrations detected.', 'botcreds-agent-access' ); ?></p>
+				<?php endif; ?>
+				</div>
+				<details class="agent-access-advanced-routes" <?php echo empty( $extra_routes ) ? '' : 'open'; ?>>
+					<summary><?php esc_html_e( 'Advanced: specific route patterns', 'botcreds-agent-access' ); ?></summary>
+					<div class="agent-access-control-row">
+						<label for="<?php echo esc_attr( $routes_id ); ?>"><?php esc_html_e( 'Custom route prefixes (one per line)', 'botcreds-agent-access' ); ?></label>
+						<?php $this->render_help_tooltip( __( 'Custom route prefixes', 'botcreds-agent-access' ), __( 'Enter one path per line, beginning with /. Prefixes include their subroutes; a trailing /* is optional. Use route paths, not full URLs. Grants include all write methods, including DELETE, subject to WordPress permissions.', 'botcreds-agent-access' ) ); ?>
+					</div>
+					<textarea id="<?php echo esc_attr( $routes_id ); ?>" name="scope_custom_routes" class="agent-access-scope-custom-routes large-text code" rows="3" placeholder="/newspack-workflows/v1/*" <?php disabled( $read_only || $seo_only || $full || $all_custom ); ?>><?php echo esc_textarea( implode( "\n", $extra_routes ) ); ?></textarea>
+				</details>
+			</fieldset>
+		</fieldset>
+		<p class="agent-access-brief"><?php esc_html_e( 'Reads follow the account’s WordPress permissions. No selection means no writes.', 'botcreds-agent-access' ); ?></p>
+		<?php
+	}
+
+
+	/**
 	 * Collect scope from the current AJAX POST request.
 	 *
-	 * Reads scope_read_only and scope_types[] POST fields and returns an array
-	 * of post type slugs suitable for Agent_Access_Scope::save().
+	 * Collects content, integration and custom route grants for Scope::save().
 	 *
-	 * @return array
+	 * @return array|WP_Error
 	 */
-	private static function collect_scope_from_post() {
+	private static function collect_scope_from_post( $user_id = 0 ) {
+		// Nonces and capabilities are checked by each AJAX caller before collection.
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		if ( ! empty( $_POST['scope_read_only'] ) ) {
 			return array( '__read_only__' );
 		}
-
-		$raw_types = isset( $_POST['scope_types'] ) && is_array( $_POST['scope_types'] )
-			? (array) $_POST['scope_types']
-			: array();
-		// phpcs:enable WordPress.Security.NonceVerification.Missing
-
-		$clean = array();
-		foreach ( $raw_types as $slug ) {
-			$s = sanitize_key( (string) $slug );
-			if ( '' !== $s ) {
-				$clean[] = $s;
+		if ( ! empty( $_POST['scope_seo_only'] ) ) {
+			if ( ! Agent_Access_Yoast_SEO::can_assign( $user_id ) ) {
+				return new WP_Error( 'seo_scope_forbidden', __( 'Only a signed-in administrator with user-management permissions can assign Yoast SEO-only access to another user.', 'botcreds-agent-access' ) );
 			}
+			return array( Agent_Access_Yoast_SEO::SCOPE );
 		}
-
-		// Default to full if nothing was selected.
-		if ( empty( $clean ) ) {
+		if ( ! empty( $_POST['scope_full'] ) ) {
 			return array( '*' );
 		}
-
-		return $clean;
+		$raw_types = isset( $_POST['scope_types'] ) ? wp_unslash( $_POST['scope_types'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Strict type/allowlist validation below rejects malformed grants without widening them.
+		$raw_custom = isset( $_POST['scope_custom_routes'] ) ? wp_unslash( $_POST['scope_custom_routes'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each line is strictly validated below, not transformed into a different grant.
+		$all_custom = ! empty( $_POST['scope_all_custom'] );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		if ( ! is_array( $raw_types ) || ! is_string( $raw_custom ) ) {
+			return new WP_Error( 'invalid_scope', __( 'Invalid scope settings.', 'botcreds-agent-access' ) );
+		}
+		$clean = array();
+		foreach ( $raw_types as $slug ) {
+			if ( ! is_string( $slug ) || '' === $slug ) {
+				return new WP_Error( 'invalid_scope', __( 'Invalid scope settings.', 'botcreds-agent-access' ) );
+			}
+			if ( '/' === $slug[0] ) {
+				if ( ! Agent_Access_Scope::is_valid_custom_pattern( $slug ) ) {
+					return new WP_Error( 'invalid_scope', __( 'Use custom route prefixes such as /newspack-workflows/v1/*; core WordPress routes belong in the content scope.', 'botcreds-agent-access' ) );
+				}
+			} elseif ( '*' !== $slug && ( sanitize_key( $slug ) !== $slug || '__read_only__' === $slug || Agent_Access_Yoast_SEO::SCOPE === $slug || Agent_Access_Yoast_SEO::LEGACY_SCOPE === $slug || Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS === $slug ) ) {
+				return new WP_Error( 'invalid_scope', __( 'Invalid scope settings.', 'botcreds-agent-access' ) );
+			}
+			$clean[] = $slug;
+		}
+		foreach ( preg_split( '/\r\n|\r|\n/', $raw_custom ) as $pattern ) {
+			$pattern = trim( $pattern );
+			if ( '' === $pattern ) {
+				continue;
+			}
+			if ( ! Agent_Access_Scope::is_valid_custom_pattern( $pattern ) ) {
+				return new WP_Error( 'invalid_scope', __( 'Enter one custom route prefix per line, beginning with /. Only a trailing /* wildcard is supported. Do not enter URLs or core WordPress routes.', 'botcreds-agent-access' ) );
+			}
+			$clean[] = $pattern;
+		}
+		if ( $all_custom ) {
+			$clean[] = Agent_Access_Scope::ALL_CUSTOM_ENDPOINTS;
+		}
+		// An explicit empty selection must never turn into full write access.
+		return empty( $clean ) ? array( '__read_only__' ) : array_values( array_unique( $clean ) );
 	}
 
 	/**
@@ -588,7 +779,6 @@ class Agent_Access_Admin {
 		?>
 		<div id="agent-access" class="agent-access-profile-section">
 			<h2 class="agent-access-title">
-				<span class="agent-access-logo">&#129438;</span>
 				<?php esc_html_e( 'Agent Access', 'botcreds-agent-access' ); ?>
 				<span class="dashicons dashicons-wordpress" style="font-size:1.2em;vertical-align:middle;opacity:0.7;"></span>
 			</h2>
@@ -621,7 +811,6 @@ class Agent_Access_Admin {
 		?>
 		<div id="agent-access" class="agent-access-profile-section">
 			<h2 class="agent-access-title">
-				<span class="agent-access-logo">&#129438;</span>
 				<?php esc_html_e( 'Agent Access', 'botcreds-agent-access' ); ?>
 				<span class="agent-access-admin-badge"><?php esc_html_e( 'Admin', 'botcreds-agent-access' ); ?></span>
 			</h2>
@@ -683,14 +872,12 @@ class Agent_Access_Admin {
 				$current_rl     = Agent_Access_Rate_Limiter::get( $user->ID, $uuid );
 				?>
 				<?php
-					$update_available_types = Agent_Access_Scope::get_available_post_types();
-					$is_read_only_scope     = is_array( $current_scope ) && array( '__read_only__' ) === $current_scope;
-					$is_wildcard_scope      = is_array( $current_scope ) && in_array( '*', (array) $current_scope, true );
 					$checked_slugs          = is_array( $current_scope ) ? $current_scope : array( 'post', 'attachment' );
 				?>
 				<div class="agent-access-settings-section" style="margin-top:1.5em;">
 					<h3 style="margin-bottom:0.5em;"><?php esc_html_e( 'Agent Settings', 'botcreds-agent-access' ); ?></h3>
-					<table class="form-table" role="presentation" style="max-width:480px;">
+					<table class="form-table agent-access-settings-table" role="presentation">
+					<?php $this->render_site_management_control( $user->ID ); ?>
 						<tr>
 							<th scope="row">
 								<?php esc_html_e( 'Scope', 'botcreds-agent-access' ); ?>
@@ -698,27 +885,7 @@ class Agent_Access_Admin {
 							<td>
 								<div class="agent-access-scope-checklist agent-access-admin-update-scope"
 									data-user-id="<?php echo esc_attr( $user->ID ); ?>">
-									<label class="agent-access-scope-read-only-label" style="display:block;margin-bottom:6px;font-weight:600;">
-										<input type="checkbox"
-											name="scope_read_only"
-											class="agent-access-scope-read-only"
-											value="1"
-											<?php checked( $is_read_only_scope ); ?>>
-										<?php esc_html_e( 'Read only (no writes)', 'botcreds-agent-access' ); ?>
-									</label>
-									<hr style="margin:4px 0 6px;">
-									<?php foreach ( $update_available_types as $type ) : ?>
-										<label style="display:block;margin-bottom:3px;">
-											<input type="checkbox"
-												name="scope_types[]"
-												class="agent-access-scope-type"
-												value="<?php echo esc_attr( $type['slug'] ); ?>"
-												<?php checked( $is_wildcard_scope || in_array( $type['slug'], $checked_slugs, true ) ); ?>
-												<?php echo $is_read_only_scope ? 'disabled' : ''; ?>>
-											<?php echo esc_html( $type['label'] ); ?>
-											<span class="description" style="font-size:11px;color:#777;">(<?php echo esc_html( $type['slug'] ); ?>)</span>
-										</label>
-									<?php endforeach; ?>
+									<?php $this->render_scope_controls( $checked_slugs, $user->ID ); ?>
 								</div>
 							</td>
 						</tr>
@@ -766,7 +933,7 @@ class Agent_Access_Admin {
 									data-user-id="<?php echo esc_attr( $user->ID ); ?>">
 									<?php esc_html_e( 'Save settings', 'botcreds-agent-access' ); ?>
 								</button>
-								<span class="agent-access-admin-update-status" data-user-id="<?php echo esc_attr( $user->ID ); ?>" style="margin-left:0.75em;display:none;"></span>
+								<span class="agent-access-admin-update-status" data-user-id="<?php echo esc_attr( $user->ID ); ?>" role="status" aria-live="polite" aria-atomic="true"></span>
 							</td>
 						</tr>
 					</table>
@@ -774,36 +941,18 @@ class Agent_Access_Admin {
 
 				<?php $this->render_profile_content_table( $user->ID ); ?>
 			<?php else : ?>
-				<?php $admin_create_types = Agent_Access_Scope::get_available_post_types(); ?>
 				<?php $admin_create_defaults = array( 'post', 'attachment' ); ?>
 				<div id="agent-access-admin-card" data-user-id="<?php echo esc_attr( $user->ID ); ?>">
-					<table class="form-table" role="presentation" style="max-width:480px;">
+					<table class="form-table agent-access-settings-table" role="presentation">
+					<?php $this->render_site_management_control( $user->ID ); ?>
 						<tr>
 							<th scope="row">
 								<?php esc_html_e( 'Scope', 'botcreds-agent-access' ); ?>
 							</th>
 							<td>
 								<div class="agent-access-scope-checklist">
-									<label class="agent-access-scope-read-only-label" style="display:block;margin-bottom:6px;font-weight:600;">
-										<input type="checkbox"
-											name="scope_read_only"
-											class="agent-access-scope-read-only"
-											value="1">
-										<?php esc_html_e( 'Read only (no writes)', 'botcreds-agent-access' ); ?>
-									</label>
-									<hr style="margin:4px 0 6px;">
-									<?php foreach ( $admin_create_types as $type ) : ?>
-										<label style="display:block;margin-bottom:3px;">
-											<input type="checkbox"
-												name="scope_types[]"
-												class="agent-access-scope-type"
-												value="<?php echo esc_attr( $type['slug'] ); ?>"
-												<?php checked( in_array( $type['slug'], $admin_create_defaults, true ) ); ?>>
-											<?php echo esc_html( $type['label'] ); ?>
-											<span class="description" style="font-size:11px;color:#777;">(<?php echo esc_html( $type['slug'] ); ?>)</span>
-										</label>
-									<?php endforeach; ?>
-								</div>
+							<?php $this->render_scope_controls( $admin_create_defaults, $user->ID ); ?>
+						</div>
 							</td>
 						</tr>
 						<tr>
@@ -880,9 +1029,6 @@ class Agent_Access_Admin {
 		<div class="agent-access-notice-row">
 			<div class="agent-access-notice-box agent-access-notice-box--green">
 				<?php esc_html_e( 'Connected', 'botcreds-agent-access' ); ?>
-			</div>
-			<div class="agent-access-notice-box agent-access-notice-box--red">
-				<?php esc_html_e( 'Your AI agent can post here on your behalf.', 'botcreds-agent-access' ); ?>
 			</div>
 		</div>
 
@@ -1004,37 +1150,18 @@ class Agent_Access_Admin {
 	 * Render the "disconnected" state with create button.
 	 */
 	private function render_disconnected_state() {
-		$available_types = Agent_Access_Scope::get_available_post_types();
 		// Default checked: post + attachment (posts_media equivalent)
 		$default_slugs   = array( 'post', 'attachment' );
 		?>
 		<div id="agent-access-card">
-			<table class="form-table" role="presentation" style="max-width:480px;">
+			<table class="form-table agent-access-settings-table" role="presentation">
 				<tr>
 					<th scope="row">
 						<?php esc_html_e( 'Scope', 'botcreds-agent-access' ); ?>
 					</th>
 					<td>
 						<div class="agent-access-scope-checklist">
-							<label class="agent-access-scope-read-only-label" style="display:block;margin-bottom:6px;font-weight:600;">
-								<input type="checkbox"
-									name="scope_read_only"
-									class="agent-access-scope-read-only"
-									value="1">
-								<?php esc_html_e( 'Read only (no writes)', 'botcreds-agent-access' ); ?>
-							</label>
-							<hr style="margin:4px 0 6px;">
-							<?php foreach ( $available_types as $type ) : ?>
-								<label style="display:block;margin-bottom:3px;">
-									<input type="checkbox"
-										name="scope_types[]"
-										class="agent-access-scope-type"
-										value="<?php echo esc_attr( $type['slug'] ); ?>"
-										<?php checked( in_array( $type['slug'], $default_slugs, true ) ); ?>>
-									<?php echo esc_html( $type['label'] ); ?>
-									<span class="description" style="font-size:11px;color:#777;">(<?php echo esc_html( $type['slug'] ); ?>)</span>
-								</label>
-							<?php endforeach; ?>
+							<?php $this->render_scope_controls( $default_slugs ); ?>
 						</div>
 					</td>
 				</tr>
@@ -1095,7 +1222,6 @@ class Agent_Access_Admin {
 		?>
 		<div class="wrap">
 			<h1>
-				<span>&#129438;</span>
 				<?php esc_html_e( 'Agent Access', 'botcreds-agent-access' ); ?>
 			</h1>
 
@@ -1430,6 +1556,10 @@ class Agent_Access_Admin {
 			wp_send_json_error( __( 'Invalid user.', 'botcreds-agent-access' ) );
 		}
 
+		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+			wp_send_json_error( __( 'You do not have permission to manage credentials for this user.', 'botcreds-agent-access' ) );
+		}
+
 		$result = Agent_Access_Pro_Auth::generate_setup_link( $user_id, $label );
 
 		wp_send_json_success( array(
@@ -1443,7 +1573,7 @@ class Agent_Access_Admin {
 	 * AJAX: revoke a Pro Auth token by DB id.
 	 */
 	public function handle_revoke_pro_token_ajax() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'edit_users' ) ) {
 			wp_send_json_error( __( 'Permission denied.', 'botcreds-agent-access' ) );
 		}
 		check_ajax_referer( 'agent_access_revoke_pro_token', 'nonce' );
